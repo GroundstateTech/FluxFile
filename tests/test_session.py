@@ -14,6 +14,26 @@ from fluxfile_session import (
 
 
 class SessionTests(unittest.TestCase):
+    def test_saves_leave_neighbor_files_alone(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "session.json"
+            neighbor = Path(td) / "session.json.tmp"
+            neighbor.write_text("unrelated")
+            save_session(path, [], {})
+            self.assertEqual(neighbor.read_text(), "unrelated")
+            self.assertEqual(load_session(path)[0], [])
+
+    def test_failed_replace_preserves_session_and_cleans_up(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "session.json"
+            path.write_text("original")
+            with patch("fluxfile_session.os.replace", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    save_session(path, [], {})
+            self.assertEqual(path.read_text(), "original")
+            self.assertEqual(list(path.parent.iterdir()), [path])
+
     def test_queue_session_round_trip_preserves_settings_and_relative_dirs(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
