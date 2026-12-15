@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from tempfile import NamedTemporaryFile
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
@@ -20,9 +21,18 @@ SAFE_STATUSES = {"Queued", "Done", "Failed", "Unsupported", "Skipped", "Cancelle
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     path = path.expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    os.replace(temp, path)
+    temp = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                prefix=".fluxqueue-", suffix=".tmp", delete=False) as stream:
+            temp = Path(stream.name)
+            json.dump(payload, stream, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 def _path_reference(value: str | Path, base_dir: Path) -> dict[str, str]:
